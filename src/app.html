@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spin Dojo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday hobby: a practice dojo for a competitive game, focused and a little arcade
+   IDEA a training cabinet: the well is the centrepiece, a coach's card beside it
+   PICTURE the live playfield, target slot outlined, corners lit, inputs replayed
+   COLOUR aubergine night #1b0d18, panels #2a1626, coral #ff5a7a accent, mint #6ff0c0 success
+   TYPE Chakra Petch for titles and the result call-out, Figtree for text
+   LAYOUT laptop: lessons | well | coach card; 720px: lessons as chips, well + card; phone: chips, well, pad, card */
+:root{color-scheme:dark;--bg:#1b0d18;--panel:#2a1626;--panel2:#341c2f;--line:#4a2c43;--ink:#f7eaf2;--dim:#c3a9b9;--acc:#ff5a7a;--ok:#6ff0c0;--gold:#ffd36e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",Figtree,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+kbd{font:600 13px/1 Figtree,sans-serif;background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:3px 6px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px max(2vw,16px);border-bottom:1px solid var(--line);background:linear-gradient(#24111f,var(--bg))}
+.top h1{font-size:30px}
+.top h1 span{color:var(--acc)}
+.top p{margin:0;color:var(--dim);font-size:15px;flex:1 1 260px}
+.iconbtn{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:600}
+.iconbtn:hover{background:var(--panel2)}
+.app{display:grid;grid-template-columns:230px minmax(0,auto) minmax(0,1fr);gap:20px;padding:18px max(2vw,16px) 28px;max-width:1400px;margin:0 auto;align-items:start}
+.lessons{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
+.lessons h3{font-size:14px;color:var(--dim);font-family:Figtree,sans-serif;font-weight:600;margin:10px 4px 2px}
+.les{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:8px 10px;min-height:44px}
+.les:hover{background:var(--panel)}
+.les[aria-current=true]{background:var(--panel);border-color:var(--acc)}
+.les .sw{width:22px;height:22px;flex:none;border-radius:5px;display:grid;place-items:center}
+.les b{font-weight:600;display:block;font-size:15px;line-height:1.2}
+.les small{color:var(--dim);font-size:13px}
+.les .st{margin-left:auto;font-size:13px;color:var(--dim);white-space:nowrap}
+.les .st.m{color:var(--gold)}.les .st.g{color:var(--ok)}
+</style>
+<header class="top">
+  <h1>Spin <span>Dojo</span></h1>
+  <p>Learn a spin, watch the exact inputs, then land it yourself. No gravity: pieces lock only when you hard drop.</p>
+  <button class="iconbtn" id="setBtn" aria-haspopup="dialog">Controls &amp; handling</button>
+</header>
+<main class="app">
+  <nav class="lessons" id="lessons" aria-label="Lessons"></nav>
+
+<style>
+.stagewrap{display:flex;flex-direction:column;gap:10px;align-items:center}
+.boardbox{position:relative;width:min(470px,calc((100svh - 170px)*19/22),92vw);aspect-ratio:19/22}
+.boardbox canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:14px;background:#140910;box-shadow:0 0 0 1px var(--line),0 18px 40px -20px #000}
+.toast{position:absolute;left:24.2%;right:24.2%;top:11%;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center;display:none;backdrop-filter:blur(3px)}
+.toast.on{display:block;animation:pop .25s ease-out}
+@keyframes pop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+.toast h2{font-size:clamp(20px,3.2vw,28px)}
+.toast.win h2{color:var(--ok)}.toast.lose h2{color:var(--acc)}
+.toast p{margin:8px 0 12px;font-size:14px;color:var(--ink);line-height:1.4}
+.toast .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-height:44px;font-weight:600}
+.btn:hover{border-color:var(--dim)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#2a0712}
+.armed{position:absolute;left:50%;top:6px;transform:translateX(-50%);background:var(--ok);color:#06281c;font-weight:700;font-size:13px;padding:4px 10px;border-radius:99px;display:none;white-space:nowrap}
+.armed.on{display:block}
+.armed.big{background:var(--gold);color:#2a1400;font:700 18px/1.2 "Chakra Petch",sans-serif;padding:6px 14px;top:18%}
+.pad{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:min(470px,92vw)}
+.pad button{min-height:52px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:700;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button:active{background:var(--panel2)}
+.pad .hd{background:var(--acc);color:#2a0712;border-color:var(--acc)}
+body.touch .pad{display:grid}
+.hint{font-size:13px;color:var(--dim);text-align:center}
+</style>
+  <section class="stagewrap" aria-label="Playfield">
+    <div class="boardbox" id="boardbox">
+      <canvas id="cv" tabindex="0" aria-label="Tetris playfield"></canvas>
+      <div class="armed" id="armed">Spin armed: hard drop now</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"><h2 id="tT"></h2><p id="tP"></p><div class="row" id="tR"></div></div>
+    </div>
+    <div class="pad" id="pad">
+      <button data-a="hold">Hold</button><button data-a="ccw">⟲ CCW</button><button data-a="r180">180°</button><button data-a="cw">⟳ CW</button>
+      <button data-a="left">◀</button><button data-a="soft">▼ Soft</button><button data-a="right">▶</button><button data-a="hard" class="hd">Drop</button>
+    </div>
+    <div class="hint" id="kbdHint"></div>
+  </section>
+
+<style>
+.coach{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px}
+.coach h2{font-size:clamp(28px,3vw,40px)}
+.coach .sub{color:var(--dim);margin:6px 0 0}
+.tabs{display:flex;gap:6px;background:var(--bg);border-radius:12px;padding:4px;flex-wrap:wrap}
+.tabs button{flex:1 1 auto;border:0;background:transparent;border-radius:9px;padding:9px 12px;min-height:44px;font-weight:600;color:var(--dim)}
+.tabs button[aria-selected=true]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc)}
+.tabs button .n{display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--ink);font-size:12px;line-height:20px;margin-right:6px}
+.tabs button.done .n{background:var(--ok);color:#06281c}
+.body p{margin:0 0 10px;max-width:62ch}
+.body h3{font-size:18px;margin:16px 0 8px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.steps li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid transparent}
+.steps li .i{width:24px;height:24px;flex:none;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:12px;font-weight:700}
+.steps li.spin{border-color:var(--gold)}
+.steps li.spin .tag{margin-left:auto;color:var(--gold);font-size:13px;font-weight:600;white-space:nowrap}
+.steps li.now{background:var(--panel2);border-color:var(--acc)}
+.steps li.pc{background:transparent;color:var(--dim);font-size:13px;font-weight:600;padding:4px 2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.pips{display:flex;gap:6px;align-items:center}
+.pips i{width:26px;height:10px;border-radius:5px;background:var(--line)}
+.pips i.on{background:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5em,1fr));gap:8px}
+.stats div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.stats b{display:block;font:700 clamp(18px,2.4vw,24px)/1.15 "Chakra Petch",sans-serif;overflow-wrap:anywhere}
+.stats span{font-size:13px;color:var(--dim)}
+.rule{background:var(--bg);border-left:3px solid var(--gold);border-radius:0 10px 10px 0;padding:10px 14px;margin:6px 0 12px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:14px;border-radius:3px;display:inline-block}
+details summary{cursor:pointer;color:var(--dim);font-weight:600;min-height:32px}
+</style>
+  <section class="coach" id="coach" aria-live="polite"></section>
+</main>
+
+<style>
+.dlg{position:fixed;inset:0;background:#0009;display:none;place-items:center;padding:16px;z-index:5}
+.dlg.on{display:grid}
+.dlg .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(560px,100%);max-height:90vh;overflow:auto}
+.dlg h2{font-size:26px;margin-bottom:12px}
+.krow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.krow button{min-width:92px;min-height:40px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-weight:600}
+.krow button.wait{border-color:var(--gold);color:var(--gold)}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) 160px 64px;gap:10px;align-items:center;padding:8px 0}
+.hrow input[type=range]{accent-color:var(--acc);width:100%}
+.hrow output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chk{display:flex;gap:10px;align-items:center;padding:8px 0;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+</style>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="card">
+    <h2 id="dlgT">Controls &amp; handling</h2>
+    <div id="keys"></div>
+    <h3 style="margin:18px 0 4px;font-size:18px">Handling</h3>
+    <div class="hrow"><label for="das">DAS: delay before auto-repeat</label><input id="das" type="range" min="0" max="300" step="1"><output id="dasO"></output></div>
+    <div class="hrow"><label for="arr">ARR: repeat rate (0 = instant)</label><input id="arr" type="range" min="0" max="80" step="1"><output id="arrO"></output></div>
+    <label class="chk"><input type="checkbox" id="sdf"> Instant soft drop (piece snaps to the floor)</label>
+    <label class="chk"><input type="checkbox" id="ghost"> Show ghost piece</label>
+    <label class="chk"><input type="checkbox" id="touch"> Show on-screen touch buttons</label>
+    <div class="actions" style="margin-top:12px"><button class="btn" id="kReset">Reset to defaults</button><button class="btn pri" id="dlgClose">Done</button></div>
+  </div>
+</div>
+
+<script>/*ENGINE*/</script>
+<script>
+{
+const COLORS = { I:'#3fd3e6', O:'#ffd36e', T:'#b96cff', S:'#5fdc7a', Z:'#ff5a7a', J:'#5b86ff', L:'#ff9b45', G:'#5d4458' };
+const GOALNAME = g => `${g.piece}-Spin ${g.mini?'Mini ':''}${['','Single','Double','Triple'][g.lines]}`;
+const LESSONS = [
+ { id:'tsd', group:'T-spins', name:'T-Spin Double', short:'TSD', q:['T'], g:{piece:'T',lines:2},
+   rows:['XXXX......','XXX...XXXX','XXXX.XXXXX','XXXXXXXX.X'],
+   what:'The spin you will do most. The T tucks under an overhang and rotates into a slot two rows deep, clearing both rows at once.',
+   shape:'A three-wide gap in one row, a one-wide hole under its middle, and a block hanging over one side of the gap. That overhang is the whole point: it stops the T from simply dropping in, so it has to rotate in.',
+   rule:'The 3-corner rule. Look at the four cells diagonal to the T\'s centre (the gold dots on the board). If at least three are filled and the T\'s last move was a rotation, it is a T-spin. If both corners on the T\'s pointed side are filled, it is a full spin, not a mini.',
+   tips:['Bring the T down standing on its side, with its flat edge facing away from the overhang, then rotate toward the overhang.','Nothing after the rotation except the hard drop. A soft drop or a tap afterwards cancels the spin.'] },
+ { id:'tss', group:'T-spins', name:'T-Spin Single', short:'TSS', q:['T'], g:{piece:'T',lines:1},
+   rows:['XXXX......','XXX...XXXX','XXXX.XXX.X','XXXXXXXX.X'],
+   what:'Same slot, same motion, one line. The bottom row has a second hole, so only the row the T lies across clears.',
+   shape:'Identical to the TSD slot except the lower row is not complete. You will meet this all the time when a TSD slot is not finished yet.',
+   rule:'Lines cleared do not decide whether it is a spin: corners and the last move do. Three corners plus a final rotation gives a T-spin whether it clears one row or two.',
+   tips:['Use exactly the same inputs as the TSD.','If you see "Mini", the T ended facing the wrong way: its pointed side must face the filled corners at the bottom.'] },
+ { id:'tst', group:'T-spins', name:'T-Spin Triple', short:'TST', q:['T'], g:{piece:'T',lines:3},
+   rows:['XX........','X.........','X.XXXXXXXX','X..XXXXXXX','X.XXXXXXXX','XXXXXXX.XX'],
+   what:'Three rows with one piece. The T falls two rows during the rotation itself, thanks to the last of the rotation system\'s kick tests.',
+   shape:'A vertical well three deep with a notch in the middle row, and a roof hanging over the top of the well. The T rests flat on the shelf beside the well, just under the roof.',
+   rule:'When a rotation is blocked, SRS tries up to five positions in order. Here the first four all collide, and the fifth one (one column sideways, two rows down) lands the T standing upright in the well. A spin that uses this fifth kick always counts as a full T-spin.',
+   tips:['Drop the T flat onto the shelf, slide it under the roof, then rotate toward the well.','If it pops up instead of dropping, you were not tucked fully under the roof.'] },
+ { id:'build', group:'Building slots', name:'Roof with a J', short:'J roof', q:['J','T'], g:{piece:'T',lines:2},
+   rows:['XXX.......','XXX...XXXX','XXXX.XXXXX','XXXXXXXX.X'],
+   what:'In a real game nobody hands you a finished slot. This stack has the gap and the hole but no overhang. Make one, then spin into it.',
+   shape:'Lay the J flat on the shelf so one of its cells hangs over the three-wide gap. That cell becomes the overhang, and the T goes underneath.',
+   rule:'An overhang only has to cover one corner above the T. With the two floor corners already filled, one roof cell makes three corners, and the T\'s point facing down fills both front corners for a full TSD.',
+   tips:['Do not drop the J into the gap. It has to rest on the shelf and hang over the edge.','Watch the demo once: the J hangs over one side, and the T rotates in from the other side.'] },
+ { id:'zroof', group:'Building slots', name:'Roof with a Z', short:'Z roof', q:['Z','T'], g:{piece:'T',lines:2},
+   rows:['XX........','XXX...XXXX','XXXX.XXXXX','XXXXXXXX.X'],
+   what:'S and Z pieces make roofs constantly in real games, because lying flat they stick out one cell on one side.',
+   shape:'The shelf beside the gap is a step: one column higher at the wall. Laid flat, the Z fits that step exactly, and its lower end hangs over the gap.',
+   rule:'A roof piece wants to rest on the stack with one cell sticking out over the gap. Look for the piece whose bottom outline matches the shelf, so it sits there with no holes underneath.',
+   tips:['Match the Z\'s underside to the step in the shelf.','Mirror versions use S on the other side.'] },
+ { id:'lroof', group:'Building slots', name:'Roof with an L', short:'L roof', q:['L','T'], g:{piece:'T',lines:2},
+   rows:['......XXXX','XXX...XXXX','XXXX.XXXXX','XXXXXXXX.X'],
+   what:'Here the gap sits between a low side and a high side. The roof can come from the low side: an L laid flat on the low shelf, with its raised end over the gap.',
+   shape:'Low shelf on one side of the gap, a tall wall on the other. The T will slide in from the wall side, under the L\'s raised cell.',
+   rule:'You can roof a slot from either side. What matters is that one top corner is covered and the T still has a way in from the other side.',
+   tips:['Lay the L flat with its raised end at the gap.','Then spin the T in under it from the high side. Watch which way the demo rotates.'] },
+ { id:'s', group:'All-spins', name:'S / Z Spin Double', short:'The green spin', q:['S'], g:{piece:'S',lines:2},
+   rows:['XX..XXXXXX','X..XXXXXXX','XXXXXXXXX.','XXXX.XXXXX'],
+   what:'The green spin. The S slots into a staircase-shaped gap that a flat S could never fall into. Modern rule sets (TETR.IO, for example) count any piece as spinning if, after its last rotation, it cannot move left, right or up. How much it scores depends on the game.',
+   shape:'Two gaps of two cells, one row apart and shifted one column: the S\'s own shape lying flat. The lower step tucks under the row above it, so a flat S would hit that ledge on the way down. No extra roof is needed. The staircase is its own overhang.',
+   rule:'The immobility test. After the last rotation, picture nudging the S left, right and up. If every direction is blocked, it is a spin. Here the ledge over the lower step and the sides of the staircase block all three.',
+   tips:['Slide the S flat against the wall, drop it onto the shelf, then rotate clockwise twice. The first turn stands it up with its foot in the gap; the second swings it flat into the staircase.','It has to be two turns the same way: a 180° rotation or two counter-clockwise turns will not get in here.','Mirrored boards use the Z with two counter-clockwise turns.'] },
+ { id:'sbuild', group:'All-spins', name:'Carve an S staircase', short:'S slot', q:['L','S'], g:{piece:'S',lines:2},
+   rows:['XX.....XXX','X..XXXXXXX','XXXXXXXXX.','XXXX.XXXXX'],
+   what:'Nobody hands you a finished S slot. Here the lower step is in place, but the top row is open across five columns. Fill it so only the staircase is left, then spin the S in.',
+   shape:'Lay the L flat in the open part of the top row, on the side away from the staircase, so it fills three cells and leaves exactly the two cells of the upper step empty.',
+   rule:'An S slot is just two rows that are full except for an S-shaped staircase. Every other piece\'s job is to fill around it and keep it uncovered.',
+   tips:['The L lies flat with its raised end away from the staircase, so it never hangs over the gap.','Then use the same S motion as the S / Z lesson: flat against the wall, drop, rotate twice.'] },
+ { id:'l', group:'All-spins', name:'L / J Spin Double', short:'L-spin', q:['L'], g:{piece:'L',lines:2},
+   rows:['.X........','XXX.XXXXXX','X...XXXXXX','XXXXXXXXX.'],
+   what:'The L hooks under a ledge into an L-shaped cavity. It is the same immobility rule as the S-spin.',
+   shape:'A one-wide hole leading down into a three-wide pocket. The pocket\'s top is covered, so the L must swing in from standing.',
+   rule:'Kicks are what let a piece rotate into a space it could never drop into. The rotation is blocked in place, the game tries an offset, and that offset is the pocket.',
+   tips:['Stand the L up beside the hole, drop it to the floor, then rotate.','Mirror versions use J with the opposite rotation.'] },
+ { id:'i', group:'All-spins', name:'I-Spin Single', short:'I-spin', q:['I'], g:{piece:'I',lines:1},
+   rows:['....XX....','X....XXXXX','XXXXXXXXX.'],
+   what:'The I slides flat under an overhang that a falling I could never get past.',
+   shape:'A four-wide tunnel with a roof over it. A vertical I can drop beside the roof, then rotate flat into the tunnel.',
+   rule:'The I has its own kick table and rotates around a point between cells, so it shifts more than other pieces when it turns. Watch where it lands after the first rotation.',
+   tips:['Rotate to vertical, slide or drop beside the roof, rotate again to lie flat under it.','The mirrored version uses the opposite rotation direction.'] }
+];
+const GUIDES = {
+  T: ['Leave a three-wide gap with a one-cell hole under its middle: the T\'s shape, upside down. It is easiest beside a taller part of your stack.',
+      'Fill the rest of those two rows. A TSD only clears rows that are otherwise complete, so every other cell in them must be filled.',
+      'Roof it. Hang one cell over either end of the gap, one row up. L, J, S and Z do this lying flat on the higher side; match the piece\'s underside to the shelf so it leaves no holes.',
+      'Never fill the slot with anything but the T. Pieces that do not fit elsewhere go on the other side of the stack.',
+      'Save your T. If one arrives before the slot is ready, hold it. If you are holding one and another comes, place the old one somewhere flat.'],
+  SZ: ['Picture the S lying flat: two cells on top, two underneath, shifted one column. Carve that staircase into rows that are full everywhere else.',
+       'Tuck the lower step under the row above it. That ledge is what stops a flat S from dropping straight in; no extra roof is needed.',
+       'Leave room beside it for the S to stand upright. It comes down standing, then rotates (often twice, or once with 180°) to lie flat in the staircase.',
+       'After that last rotation it must not be able to move left, right or up. If it can, it is not a spin.',
+       'A Z needs the mirror-image staircase. Each bag has one S and one Z, so watch the queue for whichever matches your slot, and hold the other or put it somewhere flat.'],
+  LJ: ['An L or J slot is usually a hook: a one-wide hole on top that opens into a wider pocket underneath.',
+       'Fill the rest of those rows so the spin clears them.',
+       'The pocket\'s top must be covered, so the piece can only get in by rotating. Drop it standing into the hole, then rotate to tuck its foot under the ledge.',
+       'After the rotation it must not be able to move left, right or up. If it could, there is no spin.',
+       'L and J pockets are mirror images, and one of each comes in every bag. Build for whichever is next in the queue.'],
+  I: ['An I-spin slot is a tunnel four cells wide and one row tall, roofed over most of its length with one end open above.',
+      'Fill the rest of that row first. The spin clears the tunnel\'s row, and only if every other cell in it is full.',
+      'Drop the I standing up at the open end, then rotate it flat into the tunnel. The I shifts more than other pieces when it turns, so try the I-Spin lesson first.',
+      'There is only one I per bag. Keep the tunnel clear and dry until it arrives: no other piece fits there cleanly.']
+};
+const STAGES = [['learn','Learn'],['guided','Guided'],['execute','Execute']];
+const NEED = 5;
+const DEF_KEYS = { left:['ArrowLeft'], right:['ArrowRight'], soft:['ArrowDown'], hard:['Space'], cw:['ArrowUp','KeyX'], ccw:['KeyZ','ControlLeft'], r180:['KeyA'], hold:['KeyC','ShiftLeft'], reset:['KeyR'], hint:['KeyH'] };
+const ACT_NAMES = { left:'Move left', right:'Move right', soft:'Soft drop', hard:'Hard drop', cw:'Rotate clockwise', ccw:'Rotate counter-clockwise', r180:'Rotate 180°', hold:'Hold', reset:'Retry / undo', hint:'Coach suggestion' };
+const store = { get(k,d){ try{ const v=localStorage.getItem('spindojo.'+k); return v?JSON.parse(v):d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem('spindojo.'+k,JSON.stringify(v)); }catch(e){} } };
+const cfg = Object.assign({ das:133, arr:10, sdf:true, ghost:true, auto:true, slots:true, target:'T', touch:matchMedia('(pointer:coarse)').matches }, store.get('cfg',{}));
+cfg.keys = Object.assign(JSON.parse(JSON.stringify(DEF_KEYS)), cfg.keys || {});
+const prog = store.get('prog', {});
+const S = { li:0, stage:'learn', drill:false, board:null, queue:[], qi:0, cur:null, hold:null, holdUsed:false, sol:null, var:{m:false,g:0}, over:false, showTarget:false, demo:null, streak:0, drillStats:{n:0,ok:0,times:[]}, t0:0 };
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const keyLabel = c => ({ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Space:'Space',ControlLeft:'Ctrl',ControlRight:'Ctrl',ShiftLeft:'Shift',ShiftRight:'Shift',AltLeft:'Alt',Enter:'Enter'})[c] || c.replace(/^Key|^Digit/,'');
+const kOf = a => (cfg.keys[a]||[]).map(keyLabel).join(' / ') || 'unbound';
+const lesson = () => S.drill ? S.drillLesson : LESSONS[S.li];
+
+// ===== lesson setup =====
+function makeVariant(l, v) {
+  let b = parseBoard(l.rows), q = l.q.slice(), g = { ...l.g };
+  if (v.m) { b = mirrorBoard(b); q = q.map(p => MIRROR[p]); g.piece = MIRROR[g.piece]; }
+  for (let i = 0; i < v.g; i++) { const hole = Math.floor(Math.random()*10); b.shift(); b.push(Array.from({length:10},(_,x)=>x===hole?0:'G')); }
+  return { b, q, g };
+}
+function newRep(fresh) {
+  if (S.demo) { clearTimeout(S.demo.t); S.demo = null; }
+  if (S.drill && fresh) S.drillLesson = LESSONS[Math.floor(Math.random()*LESSONS.length)];
+  const l = lesson();
+  if (fresh) S.var = (S.stage === 'execute' || S.drill) ? { m: Math.random() < .5, g: Math.floor(Math.random()*3) } : { m: S.var.keepM || false, g: 0, keepM: S.var.keepM };
+  const v = makeVariant(l, S.var);
+  S.board = v.b; S.queue = v.q; S.goal = v.g; S.qi = 0; S.hold = null; S.holdUsed = false; S.over = false; S.showTarget = false;
+  S.sol = solveSeq(S.board, S.queue, S.goal);
+  S.cur = spawn(S.board, S.queue[0]); S.qi = 1; S.t0 = performance.now();
+  hideToast(); renderCoach(); draw();
+}
+function remaining() { return S.queue.slice(S.qi); }
+
+// ===== play =====
+function act(a) {
+  if (S.over || S.demo || !S.cur) return false;
+  const c = S.cur; let ok = false;
+  if (a === 'left') ok = shift(S.board, c, -1, 0);
+  else if (a === 'right') ok = shift(S.board, c, 1, 0);
+  else if (a === 'cw') ok = rotate(S.board, c, 1);
+  else if (a === 'ccw') ok = rotate(S.board, c, -1);
+  else if (a === 'r180') ok = rotate(S.board, c, 2);
+  else if (a === 'soft') { const d = dropDist(S.board, c); if (d) { c.y += d; c.lastRot = false; ok = true; } }
+  else if (a === 'softStep') ok = shift(S.board, c, 0, 1);
+  else if (a === 'wallL') { while (shift(S.board, c, -1, 0)) ok = true; }
+  else if (a === 'wallR') { while (shift(S.board, c, 1, 0)) ok = true; }
+  else if (a === 'hard') { S.free ? placeFree() : place(); return true; }
+  else if (a === 'hold') { ok = doHold(); if (ok && S.free) { fillQ(); coachUpdate(); } }
+  if (ok) draw();
+  return ok;
+}
+function doHold() {
+  if (S.holdUsed) return false;
+  const p = S.cur.p;
+  if (S.hold) { S.cur = spawn(S.board, S.hold); }
+  else { if (S.qi >= S.queue.length) return false; S.cur = spawn(S.board, S.queue[S.qi++]); }
+  S.hold = p; S.holdUsed = true; return true;
+}
+function place() {
+  const f = hardDrop(S.board, S.cur);
+  const before = S.board;
+  const res = lock(before, f);
+  S.board = res.board; S.holdUsed = false;
+  const left = remaining().concat(S.hold ? [S.hold] : []);
+  if (matches(res, S.goal)) return finish(true, res, f, before);
+  if (left.length && res.piece !== S.goal.piece) {
+    const nextSol = solveSeq(S.board, left, S.goal);
+    if (!nextSol) return finish(false, res, f, before, 'That placement leaves no way to finish the spin. The piece needs to hang over the gap to make a roof for the T.');
+    S.sol = nextSol;
+    S.cur = spawn(S.board, S.qi < S.queue.length ? S.queue[S.qi++] : (S.hold = null, left[0]));
+    draw(); renderCoach(); return;
+  }
+  finish(false, res, f, before);
+}
+function explain(res, f, before) {
+  const g = S.goal;
+  if (res.piece !== g.piece) return `You locked the ${res.piece}. This drill needs the ${g.piece} to do the spin.`;
+  if (!f.lastRot) return 'Your last input before locking was a move or a drop, not a rotation, so it is not a spin. Rotate into the slot as the very last thing, then hard drop.';
+  if (res.piece === 'T' && !res.spin) return `Only ${res.corners} of the 4 corners around the T's centre were filled. A T-spin needs 3. The T is not in the slot.`;
+  if (!res.spin) return `The ${res.piece} could still move left, right or up after rotating, so it is not locked in. It has to end up wedged under the overhang.`;
+  if (res.mini && !g.mini) return 'That was a Mini: only one of the two corners beside the T\'s point was filled. The T is in the slot but facing the wrong way. Rotate the other direction.';
+  return `That was a ${resultName(res)}, but this drill wants a ${GOALNAME(g)}. Right idea, slightly different spot.`;
+}
+function finish(win, res, f, before, msg) {
+  S.over = true; S.lastFinal = f;
+  const dt = (performance.now() - S.t0) / 1000;
+  const name = res.spin || res.lines ? resultName(res) : 'Missed';
+  const l = lesson(), p = prog[l.id] || (prog[l.id] = {});
+  let text, btns;
+  if (S.drill) {
+    S.drillStats.n++;
+    if (win) { S.drillStats.ok++; S.drillStats.times.push(dt); if (S.drillStats.times.length > 20) S.drillStats.times.shift(); }
+    text = win ? `${dt.toFixed(2)} s from spawn to lock.` : (msg || explain(res, f, before));
+    btns = win ? [] : [['Show target', showTarget], ['Next (Enter)', () => newRep(true), true]];
+    if (win) setTimeout(() => S.over && newRep(true), 900);
+  } else if (S.stage === 'execute') {
+    if (win) { S.streak++; p.best = Math.max(p.best || 0, S.streak); if (S.streak >= NEED) p.mastered = true; }
+    else S.streak = 0;
+    text = win ? (S.streak >= NEED ? `${NEED} in a row. ${l.name} mastered.` : `${S.streak} of ${NEED} in a row. Next one coming up, possibly mirrored.`) : (msg || explain(res, f, before)) + ' Streak reset.';
+    btns = win ? (S.streak >= NEED ? [['Keep going', () => newRep(true), true], ['Next lesson', nextLesson]] : []) : [['Show target', showTarget], ['Retry (R)', () => newRep(false)], ['Next (Enter)', () => newRep(true), true]];
+    if (win && S.streak < NEED) setTimeout(() => S.over && newRep(true), 900);
+  } else {
+    if (win && S.stage === 'guided') p.guided = true;
+    text = win ? (S.stage === 'guided' ? 'Clean. Now try it in Execute, with no outline.' : 'That is the move. Try it in Guided next.') : (msg || explain(res, f, before));
+    btns = win ? [['Again (R)', () => newRep(false)], [S.stage === 'learn' ? 'Go to Guided' : 'Go to Execute', () => setStage(S.stage === 'learn' ? 'guided' : 'execute'), true]]
+               : [['Show target', showTarget], ['Retry (R)', () => newRep(false), true]];
+  }
+  store.set('prog', prog);
+  showToast(win, win ? name : (res.spin ? name : 'No ' + GOALNAME(S.goal)), text, btns);
+  renderLessons(); renderCoach(); draw();
+}
+function showTarget() { S.showTarget = true; draw(); }
+function nextLesson() { selectLesson((S.li + 1) % LESSONS.length); }
+
+
+// ===== setup coach (free play) =====
+function fillQ() { while (S.queue.length - S.qi < 6) { if (!S.bag.length) S.bag = 'IOTSZJL'.split('').sort(() => Math.random() - .5); S.queue.push(S.bag.pop()); } }
+function startFree() {
+  if (S.demo) { clearTimeout(S.demo.t); S.demo = null; }
+  S.free = true; S.drill = false; S.board = parseBoard([]); S.queue = []; S.qi = 0; S.bag = [];
+  S.hold = null; S.holdUsed = false; S.over = false; S.sol = null; S.failPc = null; S.goal = { piece:'T', lines:2 };
+  S.fs = { pieces:0, lines:0, tsd:0, other:0 }; S.hist = [];
+  fillQ(); S.cur = spawn(S.board, S.queue[S.qi++]);
+  hideToast(); renderLessons(); coachUpdate(); cv.focus();
+}
+function snapshot() { return { board: S.board.map(r => r.slice()), queue: S.queue.slice(), qi: S.qi, bag: S.bag.slice(), hold: S.hold, p: S.cur.p, fs: { ...S.fs } }; }
+function undo() {
+  const h = S.hist.pop(); if (!h) return;
+  Object.assign(S, { board: h.board, queue: h.queue, qi: h.qi, bag: h.bag, hold: h.hold, fs: h.fs, holdUsed: false, over: false });
+  S.cur = spawn(S.board, h.p); hideToast(); coachUpdate();
+}
+function placeFree() {
+  S.hist.push(snapshot()); if (S.hist.length > 40) S.hist.shift();
+  const f = hardDrop(S.board, S.cur), res = lock(S.board, f);
+  S.board = res.board; S.holdUsed = false;
+  S.fs.pieces++; S.fs.lines += res.lines;
+  if (res.spin && !res.mini && res.lines && TARGETS[cfg.target].pieces.includes(res.piece)) S.fs.tsd++;
+  else if (res.spin && res.lines) S.fs.other++;
+  if ((res.spin && res.lines) || res.lines === 4) callout(resultName(res));
+  fillQ(); S.cur = spawn(S.board, S.queue[S.qi++]);
+  if (!S.cur) { S.over = true; S.sug = null; draw(); showToast(false, 'Topped out', 'The stack reached the top. Undo a few pieces and try a cleaner line, or start fresh.', [['Undo (R)', undo], ['New game', startFree, true]]); return; }
+  coachUpdate();
+}
+let coachTok = 0, calloutT = 0;
+function coachUpdate() {
+  S.sug = null; S.thinking = false;
+  const sl = findSlots(S.board, cfg.target);
+  S.slotSpot = verifiedSlot(S.board, sl);
+  S.proto = !S.slotSpot && sl.proto && sl.proto.v > 150 ? sl.proto.pc : null;
+  if (cfg.auto) askCoach(); else { renderCoach(); draw(); }
+}
+function askCoach() {
+  const tok = ++coachTok; S.thinking = true; renderCoach(); draw();
+  setTimeout(() => {
+    if (tok !== coachTok || !S.cur) return;
+    S.sug = suggest(S.board, S.cur.p, S.hold, remaining(), !S.holdUsed, cfg.target);
+    S.thinking = false; renderCoach(); draw();
+  }, 20);
+}
+function callout(txt) {
+  const el = $('armed'); el.textContent = txt; el.classList.add('on', 'big'); clearTimeout(calloutT);
+  calloutT = setTimeout(() => { el.classList.remove('on', 'big'); el.textContent = 'Spin armed: hard drop now'; }, 1300);
+}
+function renderFreeCoach(el) {
+  const fs = S.fs, sg = S.sug;
+  let card;
+  if (S.thinking) card = '<p>Reading the board…</p>';
+  else if (sg) card = `<p>${sg.reason}</p>${stepsHTML([{ path: (sg.o.useHold ? ['HOLD'] : []).concat(sg.path), final: sg.final }], sg.res.spin && sg.o.p === 'T')}`;
+  else card = `<p>Press <kbd>${kOf('hint')}</kbd> or the button for a suggestion.</p>`;
+  const tg = TARGETS[cfg.target], guide = GUIDES[cfg.target];
+  el.innerHTML = `<div><h2>Setup coach</h2><p class="sub">Free play with a 7-bag queue. Pick a spin to work on: the coach suggests where each piece goes to build slots for it, and marks slots on your board.</p></div>
+    <div><b style="display:block;margin-bottom:6px">Spin to target</b><div class="tabs" role="tablist" aria-label="Spin to target">${Object.entries(TARGETS).map(([k, t]) => `<button role="tab" aria-selected="${cfg.target === k}" data-tg="${k}">${t.label}</button>`).join('')}</div></div>
+    <div class="actions"><button class="btn" id="learnBtn">New to ${tg.slotName}s? Open the lesson</button></div>
+    <div class="rule"><b>Suggested move</b>${card}</div>
+    <div class="legend"><span><i style="border:2px dashed var(--gold)"></i>Suggested spot</span><span><i style="border:2px dashed var(--ok)"></i>Slot ready${S.slotSpot ? ': ' + S.slotSpot.name : ''}</span><span><i style="border:2px dashed #6ff0c055"></i>Slot being built</span></div>
+    <div class="actions"><button class="btn pri" id="askBtn">Suggest (${kOf('hint')})</button><button class="btn" id="undoBtn">Undo (${kOf('reset')})</button><button class="btn" id="newBtn">New game</button></div>
+    <label class="chk"><input type="checkbox" id="autoC" ${cfg.auto ? 'checked' : ''}> Suggest for every piece</label>
+    <label class="chk" style="padding-top:0"><input type="checkbox" id="slotC" ${cfg.slots ? 'checked' : ''}> Mark slots on the board</label>
+    <div class="stats"><div><b>${fs.pieces}</b><span>Pieces</span></div><div><b>${fs.lines}</b><span>Lines</span></div><div><b>${fs.tsd}</b><span>${tg.label} landed</span></div><div><b>${fs.other}</b><span>Other spins</span></div></div>
+    <div class="body"><h3>How ${tg.slotName} slots get built</h3><ol>${guide.map(g => `<li>${g}</li>`).join('')}</ol></div>`;
+  $('askBtn').onclick = () => { askCoach(); cv.focus(); };
+  $('undoBtn').onclick = () => { undo(); cv.focus(); };
+  $('newBtn').onclick = () => startFree();
+  $('learnBtn').onclick = () => selectLesson(LESSONS.findIndex(l => l.id === ({ T:'tsd', SZ:'s', LJ:'l', I:'i' })[cfg.target]));
+  el.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { cfg.target = b.dataset.tg; store.set('cfg', cfg); S.fs.tsd = 0; coachUpdate(); cv.focus(); });
+  $('autoC').onchange = e => { cfg.auto = e.target.checked; store.set('cfg', cfg); if (cfg.auto) askCoach(); };
+  $('slotC').onchange = e => { cfg.slots = e.target.checked; store.set('cfg', cfg); draw(); };
+}
+
+// ===== toast =====
+function showToast(win, title, text, btns) {
+  const t = $('toast'); t.className = 'toast on ' + (win ? 'win' : 'lose');
+  $('tT').textContent = title; $('tP').textContent = text;
+  const r = $('tR'); r.innerHTML = '';
+  for (const [lab, fn, pri] of btns) { const b = document.createElement('button'); b.className = 'btn' + (pri ? ' pri' : ''); b.textContent = lab; b.onclick = () => { fn(); cv.focus(); }; r.appendChild(b); }
+}
+function hideToast() { $('toast').className = 'toast'; }
+
+// ===== demo =====
+function playDemo() {
+  newRep(false);
+  const steps = S.sol; if (!steps) return;
+  let si = 0, ai = 0;
+  S.demo = { si, ai, t: 0 };
+  const tick = () => {
+    const st = steps[si]; const a = st.path[ai];
+    S.demo.si = si; S.demo.ai = ai; renderSteps();
+    const c = S.cur;
+    if (a === 'HD') {
+      const f = hardDrop(S.board, c); const res = lock(S.board, f); S.board = res.board;
+      si++; ai = 0;
+      if (si >= steps.length) { S.demo = null; S.over = true; draw(); renderSteps(); showToast(true, resultName(res), 'That is the whole input sequence. Press Retry and copy it, or switch to Guided.', [['Watch again', playDemo], ['Try it (R)', () => newRep(false), true]]); return; }
+      S.cur = spawn(S.board, S.queue[S.qi++]);
+    } else { applyInPlace(c, a); ai++; }
+    draw(); S.demo.t = setTimeout(tick, steps[si] && steps[si].path[ai] === 'HD' ? 750 : 520);
+  };
+  S.demo.t = setTimeout(tick, 600); draw();
+}
+function applyInPlace(c, a) { const q = applyAct(S.board, c, a); if (q) Object.assign(c, q); }
+
+// ===== drawing =====
+function draw() {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width*dpr)) { cv.width = Math.round(r.width*dpr); cv.height = Math.round(r.height*dpr); }
+  const cs = cv.width / 19, ox = cs * 4.5, top = 2;
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  // well
+  ctx.fillStyle = '#1e0f1a'; ctx.fillRect(ox, 0, cs*10, cs*22);
+  ctx.fillStyle = '#25121f'; ctx.fillRect(ox, 0, cs*10, cs*2);
+  ctx.strokeStyle = '#2f1a2b'; ctx.lineWidth = 1;
+  for (let x = 1; x < 10; x++) { ctx.beginPath(); ctx.moveTo(ox+x*cs, 0); ctx.lineTo(ox+x*cs, cs*22); ctx.stroke(); }
+  for (let y = 1; y < 22; y++) { ctx.beginPath(); ctx.moveTo(ox, y*cs); ctx.lineTo(ox+cs*10, y*cs); ctx.stroke(); }
+  const B = S.board; if (!B) return;
+  for (let y = top; y < H; y++) for (let x = 0; x < 10; x++) if (B[y][x]) cell(ox + x*cs, (y-top)*cs, cs, COLORS[B[y][x]]);
+  if (S.free && !S.over) {
+    if (cfg.slots && S.slotSpot) outline(S.slotSpot.pc, ox, cs, top, '#6ff0c0');
+    if (cfg.slots && S.proto) outline(S.proto, ox, cs, top, '#6ff0c055');
+    if (S.sug) outline(S.sug.final, ox, cs, top, '#ffd36e');
+  }
+  const targetOn = !S.free && (!S.drill && (S.stage !== 'execute') || S.showTarget);
+  const tgt = S.sol && S.sol[0] ? S.sol[0].final : null;
+  if (targetOn && tgt && !S.demo) {
+    const done = S.over && !S.showTarget;
+    if (!done) {
+      ctx.save(); ctx.setLineDash([cs*.22, cs*.14]); ctx.lineWidth = Math.max(2, cs*.09); ctx.strokeStyle = '#ffd36e';
+      for (const [x, y] of cellsOf(tgt)) ctx.strokeRect(ox + x*cs + cs*.12, (y-top)*cs + cs*.12, cs*.76, cs*.76);
+      ctx.restore();
+      if (tgt.p === 'T') corners(tgt, ox, cs, top);
+    }
+  }
+  const c = S.cur;
+  if (c && !S.over) {
+    if (cfg.ghost) { const d = dropDist(B, c); for (const [x, y] of cellsOf(c)) { ctx.fillStyle = COLORS[c.p] + '33'; ctx.fillRect(ox + x*cs + 1, (y + d - top)*cs + 1, cs - 2, cs - 2); } }
+    for (const [x, y] of cellsOf(c)) if (y >= top) cell(ox + x*cs, (y-top)*cs, cs, COLORS[c.p]);
+    if (S.demo && c.p === 'T') corners(c, ox, cs, top);
+  }
+  // side boxes
+  ctx.fillStyle = '#c3a9b9'; ctx.font = `600 ${Math.round(cs*.55)}px Figtree, sans-serif`; ctx.textAlign = 'center';
+  ctx.fillText('HOLD', cs*2.25, cs*.9); ctx.fillText('NEXT', cs*16.75, cs*.9);
+  if (S.hold) mini(S.hold, cs*2.25, cs*2.3, cs*.62, S.holdUsed);
+  remaining().slice(0, 5).forEach((p, i) => mini(p, cs*16.75, cs*(2.3 + i*2.6), cs*.62, false));
+  // armed cue
+  let armed = false;
+  if (c && !S.over && !S.demo && (S.free ? TARGETS[cfg.target].pieces.includes(c.p) : S.stage !== 'execute' && !S.drill && c.p === S.goal.piece) && dropDist(B, c) === 0) {
+    const si = spinInfo(B, c); armed = si.spin && (!si.mini || S.goal.mini);
+  }
+  if (!$('armed').classList.contains('big')) $('armed').classList.toggle('on', armed);
+}
+function outline(pc, ox, cs, top, col) {
+  ctx.save(); ctx.setLineDash([cs*.22, cs*.14]); ctx.lineWidth = Math.max(2, cs*.09); ctx.strokeStyle = col;
+  for (const [x, y] of cellsOf(pc)) if (y >= top) ctx.strokeRect(ox + x*cs + cs*.12, (y-top)*cs + cs*.12, cs*.76, cs*.76);
+  ctx.restore();
+}
+function cell(x, y, s, col) {
+  ctx.fillStyle = col; ctx.fillRect(x+1, y+1, s-2, s-2);
+  ctx.fillStyle = '#ffffff40'; ctx.fillRect(x+1, y+1, s-2, s*.16);
+  ctx.fillStyle = '#00000038'; ctx.fillRect(x+1, y+s*.8, s-2, s*.2-1);
+}
+function mini(p, cx, cy, s, dim) {
+  const cl = CELLS[p][0]; const xs = cl.map(c => c[0]), ys = cl.map(c => c[1]);
+  const w = Math.max(...xs) - Math.min(...xs) + 1, h = Math.max(...ys) - Math.min(...ys) + 1;
+  ctx.globalAlpha = dim ? .35 : 1;
+  for (const [x, y] of cl) cell(cx + (x - Math.min(...xs) - w/2)*s, cy + (y - Math.min(...ys) - h/2)*s, s, COLORS[p]);
+  ctx.globalAlpha = 1;
+}
+function corners(pc, ox, cs, top) {
+  const info = tCorners(S.board, pc);
+  for (const k of info.list) {
+    if (k.y < top || k.x < 0 || k.x > 9 || k.y >= H) continue;
+    const X = ox + k.x*cs + cs/2, Y = (k.y - top)*cs + cs/2;
+    ctx.beginPath(); ctx.arc(X, Y, cs*.22, 0, Math.PI*2);
+    ctx.lineWidth = Math.max(2, cs*.08);
+    if (k.f) { ctx.fillStyle = '#ffd36e'; ctx.fill(); } else { ctx.strokeStyle = '#ffd36e'; ctx.setLineDash([3,3]); ctx.stroke(); ctx.setLineDash([]); }
+    if (k.front) { ctx.beginPath(); ctx.arc(X, Y, cs*.36, 0, Math.PI*2); ctx.strokeStyle = '#ffd36e99'; ctx.stroke(); }
+  }
+}
+
+// ===== coach panel =====
+const ACT_TXT = { L:'Tap {left}', R:'Tap {right}', DL:'Hold {left} to the wall', DR:'Hold {right} to the wall', SD:'Soft drop to the floor ({soft})', CW:'Rotate clockwise ({cw})', CCW:'Rotate counter-clockwise ({ccw})', '180':'Rotate 180° ({r180})', HD:'Hard drop ({hard})', HOLD:'Hold ({hold})' };
+const actText = a => ACT_TXT[a].replace(/\{(\w+)\}/g, (_, k) => kOf(k));
+function stepsHTML(sol = S.sol, markSpin = true) {
+  if (!sol) return '<p>No solution found for this board.</p>';
+  let out = '', n = 0;
+  sol.forEach((st, si) => {
+    if (sol.length > 1) out += `<li class="pc">Piece ${si+1}: ${st.final.p}</li>`;
+    const lastRot = st.path.reduce((m, a, i) => ['CW','CCW','180'].includes(a) ? i : m, -1);
+    const spinStep = markSpin && si === sol.length - 1 ? lastRot : -1;
+    let i = 0;
+    while (i < st.path.length) {
+      let j = i; while (j + 1 < st.path.length && st.path[j+1] === st.path[i] && (st.path[i] === 'L' || st.path[i] === 'R')) j++;
+      const cnt = j - i + 1, now = S.demo && S.demo.si === si && S.demo.ai >= i && S.demo.ai <= j;
+      out += `<li class="${i === spinStep ? 'spin ' : ''}${now ? 'now' : ''}"><span class="i">${++n}</span><span>${actText(st.path[i])}${cnt > 1 ? ' ×' + cnt : ''}</span>${i === spinStep ? '<span class="tag">the spin</span>' : ''}</li>`;
+      i = j + 1;
+    }
+  });
+  return `<ol class="steps" id="steps">${out}</ol>`;
+}
+function renderSteps() { const el = $('steps'); if (el && !S.free) el.outerHTML = stepsHTML(); }
+function renderCoach() {
+  const el = $('coach');
+  if (S.free) { renderFreeCoach(el); return; }
+  const l = lesson(), p = prog[l.id] || {};
+  if (S.drill) {
+    const ds = S.drillStats, t = ds.times, avg = t.length ? t.reduce((a, b) => a + b, 0) / t.length : 0;
+    el.innerHTML = `<div><h2>Mixed drill</h2><p class="sub">A random spin from every lesson, often mirrored, with junk rows underneath. No outline. Read the board, find the slot, land it.</p></div>
+      <div class="stats"><div><b>${GOALNAME(S.goal)}</b><span>Current target</span></div><div><b>${ds.ok} / ${ds.n}</b><span>Clean spins</span></div><div><b>${avg ? avg.toFixed(2) + ' s' : '–'}</b><span>Average time</span></div><div><b>${t.length ? Math.min(...t).toFixed(2) + ' s' : '–'}</b><span>Best time</span></div></div>
+      <div class="body"><p>Stuck? Press Show target after a miss to see where it should have gone. The lesson for this spin is <b>${l.name}</b>.</p></div>`;
+    return;
+  }
+  const tabs = STAGES.map(([k, lab], i) => `<button role="tab" aria-selected="${S.stage === k}" class="${(k === 'learn' && (p.guided || p.mastered)) || (k === 'guided' && p.guided) || (k === 'execute' && p.mastered) ? 'done' : ''}" data-st="${k}"><span class="n">${i+1}</span>${lab}</button>`).join('');
+  let body = '';
+  if (S.stage === 'learn') {
+    body = `<p>${l.what}</p><h3>The setup</h3><p>${l.shape}</p><div class="rule">${l.rule}</div>
+      <div class="legend"><span><i style="border:2px dashed var(--gold)"></i>Where the piece ends up</span>${S.goal.piece === 'T' ? '<span><i style="background:var(--gold);border-radius:50%"></i>Filled corner</span><span><i style="border:2px solid #ffd36e99;border-radius:50%"></i>Pointed-side corner</span>' : ''}</div>
+      <h3>The inputs</h3>${stepsHTML()}
+      <div class="actions" style="margin-top:12px"><button class="btn pri" id="demoBtn">Watch the demo</button><button class="btn" id="mirBtn">Mirror the board</button></div>
+      <h3>Tips</h3><ul>${l.tips.map(t => `<li>${t}</li>`).join('')}</ul>`;
+  } else if (S.stage === 'guided') {
+    body = `<p>The outline shows where the ${S.goal.piece} has to end. Get it there with a rotation as your last move. When the green <b>Spin armed</b> badge appears, hard drop.</p>
+      <details><summary>Show the inputs</summary>${stepsHTML()}</details>
+      <div class="actions" style="margin-top:12px"><button class="btn" id="mirBtn">Mirror the board</button><button class="btn" id="retryBtn">Reset piece (${kOf('reset')})</button></div>`;
+  } else {
+    body = `<p>No outline, no badge. Land a clean <b>${GOALNAME(S.goal)}</b> ${NEED} times in a row. Boards may be mirrored and sit on a few junk rows.</p>
+      <div class="pips" aria-label="Streak ${S.streak} of ${NEED}">${Array.from({length:NEED}, (_, i) => `<i class="${i < S.streak ? 'on' : ''}"></i>`).join('')}<span style="margin-left:8px;color:var(--dim);font-size:14px">${S.streak} / ${NEED}${p.best ? ` · best ${p.best}` : ''}</span></div>
+      <div class="actions"><button class="btn" id="retryBtn">Reset piece (${kOf('reset')})</button></div>`;
+  }
+  el.innerHTML = `<div><h2>${l.name}</h2><p class="sub">Goal: ${GOALNAME(S.goal)} with ${l.q.length > 1 ? 'the pieces ' + S.queue.join(', then ') : 'one ' + S.goal.piece}.</p></div>
+    <div class="tabs" role="tablist">${tabs}</div><div class="body">${body}</div>`;
+  el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => setStage(b.dataset.st));
+  if ($('demoBtn')) $('demoBtn').onclick = () => { playDemo(); cv.focus(); };
+  if ($('mirBtn')) $('mirBtn').onclick = () => { S.var.keepM = !S.var.keepM; newRep(true); cv.focus(); };
+  if ($('retryBtn')) $('retryBtn').onclick = () => { newRep(false); cv.focus(); };
+}
+function setStage(st) { S.stage = st; S.streak = 0; newRep(true); cv.focus(); }
+function renderLessons() {
+  let html = '', grp = '';
+  LESSONS.forEach((l, i) => {
+    if (l.group !== grp) { grp = l.group; html += `<h3>${grp}</h3>`; }
+    const p = prog[l.id] || {};
+    const st = p.mastered ? '<span class="st m">Mastered</span>' : p.guided ? '<span class="st g">Guided ✓</span>' : '';
+    html += `<button class="les" data-i="${i}" aria-current="${!S.drill && !S.free && S.li === i}"><span class="sw" style="background:${COLORS[l.q[l.q.length-1]]}"></span><span><b>${l.name}</b><small>${l.short}</small></span>${st}</button>`;
+  });
+  html += `<h3>Practice</h3><button class="les" data-i="free" aria-current="${!!S.free}"><span class="sw" style="background:linear-gradient(135deg,#ffd36e,#6ff0c0)"></span><span><b>Setup coach</b><small>Free play with suggestions</small></span></button><button class="les" data-i="drill" aria-current="${S.drill}"><span class="sw" style="background:linear-gradient(135deg,#b96cff,#5fdc7a 50%,#ff9b45)"></span><span><b>Mixed drill</b><small>Everything, timed</small></span></button>`;
+  $('lessons').innerHTML = html;
+  $('lessons').querySelectorAll('.les').forEach(b => b.onclick = () => b.dataset.i === 'drill' ? startDrill() : b.dataset.i === 'free' ? startFree() : selectLesson(+b.dataset.i));
+}
+function selectLesson(i) { S.free = false; S.drill = false; S.li = i; S.stage = 'learn'; S.streak = 0; S.var = { m:false, g:0 }; renderLessons(); newRep(true); cv.focus(); }
+function startDrill() { S.free = false; S.drill = true; renderLessons(); newRep(true); cv.focus(); }
+
+// ===== input with DAS / ARR =====
+const held = {}; let hdir = null;
+function codeAction(code) { for (const a in cfg.keys) if (cfg.keys[a].includes(code)) return a; return null; }
+function press(a) {
+  if (a === 'reset') { if (S.free) undo(); else if (!S.drill) newRep(false); return; }
+  if (a === 'hint') { if (S.free && !S.over) askCoach(); return; }
+  if (S.over) return;
+  if (a === 'left' || a === 'right') { hdir = a; held[a] = { t: performance.now(), last: 0, rep: false }; act(a); return; }
+  if (a === 'soft') { held.soft = { t: performance.now(), last: performance.now() }; act(cfg.sdf ? 'soft' : 'softStep'); return; }
+  act(a);
+}
+function release(a) { delete held[a]; if (hdir === a) hdir = held.left ? 'left' : held.right ? 'right' : null; }
+function loop(now) {
+  if (hdir && held[hdir] && !S.over) {
+    const h = held[hdir];
+    if (now - h.t >= cfg.das) {
+      if (cfg.arr === 0) act(hdir === 'left' ? 'wallL' : 'wallR');
+      else if (now - h.last >= cfg.arr) { act(hdir); h.last = now; }
+    }
+  }
+  if (held.soft && !S.over) { if (cfg.sdf) act('soft'); else if (now - held.soft.last >= 50) { act('softStep'); held.soft.last = now; } }
+  requestAnimationFrame(loop);
+}
+let rebinding = null;
+addEventListener('keydown', e => {
+  if (rebinding) { e.preventDefault(); if (e.code !== 'Escape') { for (const a in cfg.keys) cfg.keys[a] = cfg.keys[a].filter(c => c !== e.code); cfg.keys[rebinding] = [e.code]; saveCfg(); } rebinding = null; renderKeys(); return; }
+  if ($('dlg').classList.contains('on')) { if (e.code === 'Escape') closeDlg(); return; }
+  if (e.target.closest('input,select,textarea')) return;
+  if (e.code === 'Enter' && S.over) { const pri = $('tR').querySelector('.pri'); if (pri) { e.preventDefault(); pri.click(); } return; }
+  const a = codeAction(e.code); if (!a) return;
+  e.preventDefault(); if (e.repeat) return; press(a);
+});
+addEventListener('keyup', e => { const a = codeAction(e.code); if (a) release(a); });
+addEventListener('blur', () => { for (const k in held) delete held[k]; hdir = null; });
+$('pad').querySelectorAll('button').forEach(b => {
+  const a = b.dataset.a;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(a); });
+  const up = () => release(a); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+});
+
+// ===== settings =====
+function saveCfg() { store.set('cfg', cfg); applyCfg(); }
+function applyCfg() {
+  document.body.classList.toggle('touch', !!cfg.touch);
+  $('kbdHint').innerHTML = `<kbd>${kOf('left')}</kbd> <kbd>${kOf('right')}</kbd> move · <kbd>${kOf('cw')}</kbd> <kbd>${kOf('ccw')}</kbd> <kbd>${kOf('r180')}</kbd> rotate · <kbd>${kOf('soft')}</kbd> soft · <kbd>${kOf('hard')}</kbd> drop · <kbd>${kOf('reset')}</kbd> retry`;
+  if (S.board) { renderCoach(); draw(); }
+}
+function renderKeys() {
+  $('keys').innerHTML = Object.keys(ACT_NAMES).map(a => `<div class="krow"><span>${ACT_NAMES[a]}</span><span style="color:var(--dim);font-size:14px">${kOf(a)}</span><button data-k="${a}" class="${rebinding === a ? 'wait' : ''}">${rebinding === a ? 'Press a key' : 'Change'}</button></div>`).join('');
+  $('keys').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { rebinding = b.dataset.k; renderKeys(); });
+}
+function openDlg() {
+  $('dlg').classList.add('on'); renderKeys();
+  for (const k of ['das','arr']) { $(k).value = cfg[k]; $(k+'O').textContent = cfg[k] + ' ms'; }
+  $('sdf').checked = cfg.sdf; $('ghost').checked = cfg.ghost; $('touch').checked = cfg.touch;
+  $('dlgClose').focus();
+}
+function closeDlg() { $('dlg').classList.remove('on'); rebinding = null; cv.focus(); }
+$('setBtn').onclick = openDlg; $('dlgClose').onclick = closeDlg;
+$('dlg').onclick = e => { if (e.target === $('dlg')) closeDlg(); };
+for (const k of ['das','arr']) $(k).oninput = () => { cfg[k] = +$(k).value; $(k+'O').textContent = cfg[k] + ' ms'; saveCfg(); };
+for (const k of ['sdf','ghost','touch']) $(k).onchange = () => { cfg[k] = $(k).checked; saveCfg(); };
+$('kReset').onclick = () => { cfg.keys = JSON.parse(JSON.stringify(DEF_KEYS)); cfg.das = 133; cfg.arr = 10; cfg.sdf = true; saveCfg(); openDlg(); };
+
+const ro = new ResizeObserver(() => draw()); ro.observe($('boardbox'));
+if (document.fonts) document.fonts.ready.then(() => draw());
+applyCfg(); renderLessons(); newRep(true); requestAnimationFrame(loop);
+}
+</script>
+<style>
+@media (max-width:1100px){.app{grid-template-columns:minmax(0,auto) minmax(0,1fr)}.lessons{grid-column:1/-1;flex-direction:row;overflow-x:auto;position:static;padding-bottom:4px}.lessons h3{display:none}.les{flex:none}}
+@media (max-width:760px){.app{grid-template-columns:minmax(0,1fr)}.boardbox{width:min(470px,92vw)}.top h1{font-size:26px}}
+</style>
+</body>
+</html>
