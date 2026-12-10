@@ -245,7 +245,7 @@ const NEED = 5;
 const DEF_KEYS = { left:['ArrowLeft'], right:['ArrowRight'], soft:['ArrowDown'], hard:['Space'], cw:['ArrowUp','KeyX'], ccw:['KeyZ','ControlLeft'], r180:['KeyA'], hold:['KeyC','ShiftLeft'], reset:['KeyR'], hint:['KeyH'] };
 const ACT_NAMES = { left:'Move left', right:'Move right', soft:'Soft drop', hard:'Hard drop', cw:'Rotate clockwise', ccw:'Rotate counter-clockwise', r180:'Rotate 180°', hold:'Hold', reset:'Retry / undo', hint:'Coach suggestion' };
 const store = { get(k,d){ try{ const v=localStorage.getItem('spindojo.'+k); return v?JSON.parse(v):d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem('spindojo.'+k,JSON.stringify(v)); }catch(e){} } };
-const cfg = Object.assign({ das:133, arr:10, sdf:true, ghost:true, auto:true, slots:true, target:'T', touch:matchMedia('(pointer:coarse)').matches }, store.get('cfg',{}));
+const cfg = Object.assign({ das:133, arr:10, sdf:true, ghost:true, auto:true, slots:true, target:'T', opShape:true, opNext:true, touch:matchMedia('(pointer:coarse)').matches }, store.get('cfg',{}));
 cfg.keys = Object.assign(JSON.parse(JSON.stringify(DEF_KEYS)), cfg.keys || {});
 const prog = store.get('prog', {});
 const S = { li:0, stage:'learn', drill:false, board:null, queue:[], qi:0, cur:null, hold:null, holdUsed:false, sol:null, var:{m:false,g:0}, over:false, showTarget:false, demo:null, streak:0, drillStats:{n:0,ok:0,times:[]}, t0:0 };
@@ -288,8 +288,8 @@ function act(a) {
   else if (a === 'softStep') ok = shift(S.board, c, 0, 1);
   else if (a === 'wallL') { while (shift(S.board, c, -1, 0)) ok = true; }
   else if (a === 'wallR') { while (shift(S.board, c, 1, 0)) ok = true; }
-  else if (a === 'hard') { S.free ? placeFree() : place(); return true; }
-  else if (a === 'hold') { ok = doHold(); if (ok && S.free) { fillQ(); coachUpdate(); } }
+  else if (a === 'hard') { S.free ? placeFree() : S.op ? placeOp() : place(); return true; }
+  else if (a === 'hold') { ok = doHold(); if (ok && S.free) { fillQ(); coachUpdate(); } if (ok && S.op) opAfterHold(); }
   if (ok) draw();
   return ok;
 }
@@ -361,7 +361,7 @@ function nextLesson() { selectLesson((S.li + 1) % LESSONS.length); }
 function fillQ() { while (S.queue.length - S.qi < 6) { if (!S.bag.length) S.bag = 'IOTSZJL'.split('').sort(() => Math.random() - .5); S.queue.push(S.bag.pop()); } }
 function startFree() {
   if (S.demo) { clearTimeout(S.demo.t); S.demo = null; }
-  S.free = true; S.drill = false; S.board = parseBoard([]); S.queue = []; S.qi = 0; S.bag = [];
+  S.free = true; S.drill = false; S.op = null; S.board = parseBoard([]); S.queue = []; S.qi = 0; S.bag = [];
   S.hold = null; S.holdUsed = false; S.over = false; S.sol = null; S.failPc = null; S.goal = { piece:'T', lines:2 };
   S.fs = { pieces:0, lines:0, tsd:0, other:0 }; S.hist = [];
   fillQ(); S.cur = spawn(S.board, S.queue[S.qi++]);
@@ -431,6 +431,91 @@ function renderFreeCoach(el) {
   $('slotC').onchange = e => { cfg.slots = e.target.checked; store.set('cfg', cfg); draw(); };
 }
 
+// ===== opener practice =====
+function startOpener(id, same) {
+  if (S.demo) { clearTimeout(S.demo.t); S.demo = null; }
+  const def = OPENERS.find(d => d.id === id), prev = S.op && S.op.def === def ? S.op : null;
+  const m = prev ? prev.m : false, o = opPrepare(def, m);
+  const q0 = same && prev ? prev.q0 : opQueue(o);
+  S.free = false; S.drill = false;
+  S.op = { def, o, m, q0, mask: 0, gi: 0, plan: null, failed: false };
+  S.board = parseBoard([]); S.queue = q0.slice(); S.qi = 0; S.hold = null; S.holdUsed = false; S.over = false; S.showTarget = false; S.sol = null;
+  S.goal = o.goals[0] || { piece: '', lines: 0 };
+  S.cur = spawn(S.board, S.queue[S.qi++]); S.t0 = performance.now();
+  opReplan(); hideToast(); renderLessons(); renderCoach(); draw(); cv.focus();
+}
+function opReplan() {
+  const op = S.op;
+  op.plan = S.cur ? opPlan(op.o, { board: S.board, mask: op.mask, gi: op.gi, cur: S.cur.p, hold: S.hold, rest: remaining(), canHold: !S.holdUsed }) : null;
+}
+function opAfterHold() {
+  opReplan();
+  if (!S.op.plan) return opFinish(false, 'Dead end', 'With that piece in hold there is no order left that finishes the shape. Retry the same queue and hold a different piece.');
+  renderCoach(); draw();
+}
+function placeOp() {
+  const op = S.op, o = op.o, f = hardDrop(S.board, S.cur), before = S.board, res = lock(before, f);
+  S.board = res.board; S.holdUsed = false;
+  if (op.mask !== o.full) {
+    const key = opKey(cellsOf(f));
+    const i = o.targets.findIndex((t, n) => !(op.mask >> n & 1) && t.p === f.p && t.key === key);
+    if (i < 0) {
+      const wanted = o.targets.some((t, n) => !(op.mask >> n & 1) && t.p === f.p);
+      return opFinish(false, 'Off the shape', wanted ? `That is not where this opener puts the ${f.p}. The outline shows where it belongs.` : `The ${f.p} is not part of the shape right now. Hold it and place another piece.`);
+    }
+    op.mask |= 1 << i;
+  } else {
+    if (!matches(res, S.goal)) return opFinish(false, res.spin ? resultName(res) : 'No ' + GOALNAME(S.goal), explain(res, f, before));
+    op.gi++; callout(resultName(res));
+  }
+  if (op.mask === o.full && op.gi >= o.goals.length) return opFinish(true);
+  S.goal = o.goals[op.gi] || S.goal;
+  if (S.qi < S.queue.length) S.cur = spawn(S.board, S.queue[S.qi++]);
+  else if (S.hold) { S.cur = spawn(S.board, S.hold); S.hold = null; }
+  else S.cur = null;
+  opReplan();
+  if (!op.plan) return opFinish(false, 'Dead end', 'Each piece is in the right spot, but that order leaves no way to place the rest. A piece that had to go underneath is now covered, or the piece you need is stuck behind the hold.');
+  renderCoach(); draw();
+}
+function opFinish(win, title, text) {
+  const op = S.op, dt = (performance.now() - S.t0) / 1000;
+  const p = prog['op:' + op.def.id] || (prog['op:' + op.def.id] = { n: 0, ok: 0, streak: 0 });
+  S.over = true; op.failed = !win; p.n++;
+  if (win) { p.ok++; p.streak++; p.best = Math.min(p.best || 1e9, dt); } else p.streak = 0;
+  store.set('prog', prog);
+  const same = () => startOpener(op.def.id, true), fresh = () => startOpener(op.def.id);
+  if (win) showToast(true, op.def.name + ' built', `${dt.toFixed(1)} s from the first piece to the last.`, [[`Same queue (${kOf('reset')})`, same], ['New queue (Enter)', fresh, true]]);
+  else showToast(false, title, text, [['New queue', fresh], [`Retry (${kOf('reset')})`, same, true]]);
+  renderLessons(); renderCoach(); draw();
+}
+function renderOpCoach(el) {
+  const op = S.op, d = op.def, o = op.o, p = prog['op:' + d.id] || {};
+  const done = o.targets.filter((t, i) => op.mask >> i & 1).length, step = !S.over && op.plan && op.plan[0];
+  let card;
+  if (S.over) card = `<p>${op.failed ? 'This attempt is over. Retry the same queue or deal a new one.' : 'Built. Deal a new queue to go again.'}</p>`;
+  else if (!cfg.opNext) card = '<p>Hints are off. Place each piece from memory.</p>';
+  else if (step) {
+    const why = step.goal ? `The shape is done. Spin the ${step.p} in for the ${GOALNAME(step.goal)}.` : step.useHold ? `The ${S.cur.p} cannot go down yet, so hold it and place the ${step.p}.` : `The ${step.p} goes on the gold outline.`;
+    card = `<p>${why}</p>${stepsHTML([{ path: (step.useHold ? ['HOLD'] : []).concat(step.path), final: step.final }], !!step.goal)}`;
+  } else card = '';
+  const tx = t => op.m ? t.replace(/\b[SZLJ]\b/g, c => MIRROR[c]) : t;
+  const goals = o.goals.length ? ', then land ' + o.goals.map(g => 'a ' + GOALNAME(g)).join(' and ') : '';
+  el.innerHTML = `<div><h2>${d.name}</h2><p class="sub">Build the shape with ${d.bags > 1 ? 'the first two bags' : 'the first bag'}${goals}. Every queue dealt here can finish it.</p></div>
+    <div class="body"><p>${tx(d.what)}</p><p>${tx(d.next)}</p></div>
+    <div class="rule"><b>Next move</b>${card}</div>
+    <div class="legend"><span><i style="border:2px dashed var(--dim)"></i>Where each piece ends up</span><span><i style="border:2px dashed var(--gold)"></i>Where this piece goes</span></div>
+    <div class="actions"><button class="btn pri" id="opNew">New queue</button><button class="btn" id="opRetry">Retry same queue (${kOf('reset')})</button><button class="btn" id="opMir">Mirror the shape</button></div>
+    <label class="chk"><input type="checkbox" id="opShapeC" ${cfg.opShape ? 'checked' : ''}> Show the whole shape</label>
+    <label class="chk" style="padding-top:0"><input type="checkbox" id="opNextC" ${cfg.opNext ? 'checked' : ''}> Show where the next piece goes</label>
+    <div class="stats"><div><b>${done} / ${o.targets.length}</b><span>Pieces placed</span></div><div><b>${p.ok || 0} / ${p.n || 0}</b><span>Clean builds</span></div><div><b>${p.streak || 0}</b><span>In a row</span></div><div><b>${p.best ? p.best.toFixed(1) + ' s' : '–'}</b><span>Best time</span></div></div>
+    <div class="body"><h3>Tips</h3><ul>${d.tips.map(t => `<li>${tx(t)}</li>`).join('')}</ul></div>`;
+  $('opNew').onclick = () => startOpener(d.id);
+  $('opRetry').onclick = () => startOpener(d.id, true);
+  $('opMir').onclick = () => { op.m = !op.m; startOpener(d.id); };
+  $('opShapeC').onchange = e => { cfg.opShape = e.target.checked; store.set('cfg', cfg); draw(); cv.focus(); };
+  $('opNextC').onchange = e => { cfg.opNext = e.target.checked; store.set('cfg', cfg); renderCoach(); draw(); cv.focus(); };
+}
+
 // ===== toast =====
 function showToast(win, title, text, btns) {
   const t = $('toast'); t.className = 'toast on ' + (win ? 'win' : 'lose');
@@ -481,6 +566,15 @@ function draw() {
     if (cfg.slots && S.proto) outline(S.proto, ox, cs, top, '#6ff0c055');
     if (S.sug) outline(S.sug.final, ox, cs, top, '#ffd36e');
   }
+  if (S.op) {
+    const op = S.op, step = op.plan && op.plan[0];
+    if (cfg.opShape || op.failed) op.o.targets.forEach((t, i) => {
+      if (op.mask >> i & 1) return;
+      for (const [x, y] of t.cells) { ctx.fillStyle = COLORS[t.p] + '26'; ctx.fillRect(ox + x*cs + 1, (y-top)*cs + 1, cs - 2, cs - 2); }
+      outlineCells(t.cells, ox, cs, top, COLORS[t.p] + 'b0');
+    });
+    if (!S.over && cfg.opNext && step && !step.useHold) outline(step.final, ox, cs, top, '#ffd36e');
+  }
   const targetOn = !S.free && (!S.drill && (S.stage !== 'execute') || S.showTarget);
   const tgt = S.sol && S.sol[0] ? S.sol[0].final : null;
   if (targetOn && tgt && !S.demo) {
@@ -505,14 +599,15 @@ function draw() {
   remaining().slice(0, 5).forEach((p, i) => mini(p, cs*16.75, cs*(2.3 + i*2.6), cs*.62, false));
   // armed cue
   let armed = false;
-  if (c && !S.over && !S.demo && (S.free ? TARGETS[cfg.target].pieces.includes(c.p) : S.stage !== 'execute' && !S.drill && c.p === S.goal.piece) && dropDist(B, c) === 0) {
+  if (c && !S.over && !S.demo && (S.free ? TARGETS[cfg.target].pieces.includes(c.p) : S.op ? cfg.opNext && S.op.mask === S.op.o.full && c.p === S.goal.piece : S.stage !== 'execute' && !S.drill && c.p === S.goal.piece) && dropDist(B, c) === 0) {
     const si = spinInfo(B, c); armed = si.spin && (!si.mini || S.goal.mini);
   }
   if (!$('armed').classList.contains('big')) $('armed').classList.toggle('on', armed);
 }
-function outline(pc, ox, cs, top, col) {
+function outline(pc, ox, cs, top, col) { outlineCells(cellsOf(pc), ox, cs, top, col); }
+function outlineCells(cells, ox, cs, top, col) {
   ctx.save(); ctx.setLineDash([cs*.22, cs*.14]); ctx.lineWidth = Math.max(2, cs*.09); ctx.strokeStyle = col;
-  for (const [x, y] of cellsOf(pc)) if (y >= top) ctx.strokeRect(ox + x*cs + cs*.12, (y-top)*cs + cs*.12, cs*.76, cs*.76);
+  for (const [x, y] of cells) if (y >= top) ctx.strokeRect(ox + x*cs + cs*.12, (y-top)*cs + cs*.12, cs*.76, cs*.76);
   ctx.restore();
 }
 function cell(x, y, s, col) {
@@ -563,6 +658,7 @@ function renderSteps() { const el = $('steps'); if (el && !S.free) el.outerHTML 
 function renderCoach() {
   const el = $('coach');
   if (S.free) { renderFreeCoach(el); return; }
+  if (S.op) { renderOpCoach(el); return; }
   const l = lesson(), p = prog[l.id] || {};
   if (S.drill) {
     const ds = S.drillStats, t = ds.times, avg = t.length ? t.reduce((a, b) => a + b, 0) / t.length : 0;
@@ -602,20 +698,21 @@ function renderLessons() {
     if (l.group !== grp) { grp = l.group; html += `<h3>${grp}</h3>`; }
     const p = prog[l.id] || {};
     const st = p.mastered ? '<span class="st m">Mastered</span>' : p.guided ? '<span class="st g">Guided ✓</span>' : '';
-    html += `<button class="les" data-i="${i}" aria-current="${!S.drill && !S.free && S.li === i}"><span class="sw" style="background:${COLORS[l.q[l.q.length-1]]}"></span><span><b>${l.name}</b><small>${l.short}</small></span>${st}</button>`;
+    html += `<button class="les" data-i="${i}" aria-current="${!S.drill && !S.free && !S.op && S.li === i}"><span class="sw" style="background:${COLORS[l.q[l.q.length-1]]}"></span><span><b>${l.name}</b><small>${l.short}</small></span>${st}</button>`;
   });
+  html += '<h3>Openers</h3>' + OPENERS.map(d => { const p = prog['op:' + d.id] || {}; return `<button class="les" data-i="op:${d.id}" aria-current="${!!S.op && S.op.def === d}"><span class="sw" style="background:linear-gradient(135deg,#3fd3e6,#b96cff)"></span><span><b>${d.name}</b><small>${d.short}</small></span>${p.ok ? '<span class="st g">Built ✓</span>' : ''}</button>`; }).join('');
   html += `<h3>Practice</h3><button class="les" data-i="free" aria-current="${!!S.free}"><span class="sw" style="background:linear-gradient(135deg,#ffd36e,#6ff0c0)"></span><span><b>Setup coach</b><small>Free play with suggestions</small></span></button><button class="les" data-i="drill" aria-current="${S.drill}"><span class="sw" style="background:linear-gradient(135deg,#b96cff,#5fdc7a 50%,#ff9b45)"></span><span><b>Mixed drill</b><small>Everything, timed</small></span></button>`;
   $('lessons').innerHTML = html;
-  $('lessons').querySelectorAll('.les').forEach(b => b.onclick = () => b.dataset.i === 'drill' ? startDrill() : b.dataset.i === 'free' ? startFree() : selectLesson(+b.dataset.i));
+  $('lessons').querySelectorAll('.les').forEach(b => b.onclick = () => b.dataset.i === 'drill' ? startDrill() : b.dataset.i === 'free' ? startFree() : b.dataset.i.startsWith('op:') ? startOpener(b.dataset.i.slice(3)) : selectLesson(+b.dataset.i));
 }
-function selectLesson(i) { S.free = false; S.drill = false; S.li = i; S.stage = 'learn'; S.streak = 0; S.var = { m:false, g:0 }; renderLessons(); newRep(true); cv.focus(); }
-function startDrill() { S.free = false; S.drill = true; renderLessons(); newRep(true); cv.focus(); }
+function selectLesson(i) { S.free = false; S.drill = false; S.op = null; S.li = i; S.stage = 'learn'; S.streak = 0; S.var = { m:false, g:0 }; renderLessons(); newRep(true); cv.focus(); }
+function startDrill() { S.free = false; S.drill = true; S.op = null; renderLessons(); newRep(true); cv.focus(); }
 
 // ===== input with DAS / ARR =====
 const held = {}; let hdir = null;
 function codeAction(code) { for (const a in cfg.keys) if (cfg.keys[a].includes(code)) return a; return null; }
 function press(a) {
-  if (a === 'reset') { if (S.free) undo(); else if (!S.drill) newRep(false); return; }
+  if (a === 'reset') { if (S.free) undo(); else if (S.op) startOpener(S.op.def.id, true); else if (!S.drill) newRep(false); return; }
   if (a === 'hint') { if (S.free && !S.over) askCoach(); return; }
   if (S.over) return;
   if (a === 'left' || a === 'right') { hdir = a; held[a] = { t: performance.now(), last: 0, rep: false }; act(a); return; }

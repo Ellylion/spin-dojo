@@ -1,13 +1,14 @@
 # Spin Dojo
 
-A Tetris spin trainer: lessons for T, S/Z, L/J and I spins with demos, guided and timed practice, and a setup coach for free play.
+A Tetris spin trainer: lessons for T, S/Z, L/J and I spins with demos, guided and timed practice, opener practice (TKI, DT Cannon, Perfect Clear Opener), and a setup coach for free play.
 
 ## Layout
 
 - `src/app.html`: the page (layout, styles, UI). The engine is inlined at the `/*ENGINE*/` placeholder.
 - `src/engine.js`: SRS rotation, kicks, spin detection and the input solver.
 - `src/coach.js`: slot detection and placement suggestions for the setup coach.
-- `scripts/check.mjs`: checks that every lesson board (and its mirror) can be solved.
+- `src/openers.js`: opener shapes, and the search that deals buildable queues and plans each placement.
+- `scripts/check.mjs`: checks that every lesson board and every opener (and their mirrors) can be solved.
 - `scripts/build.mjs`: writes `dist/index.html`.
 
 ## Run locally
